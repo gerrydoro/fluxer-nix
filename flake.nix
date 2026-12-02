@@ -19,7 +19,7 @@
       let
         pkgs = nixpkgs.legacyPackages.${system};
 
-        # Rust toolchain - use rustc and cargo from nixpkgs
+        # Rust toolchain
         rustToolchain = pkgs.rustPlatform.rust;
 
         # Development shell with all build dependencies
@@ -103,14 +103,13 @@
               '';
         };
 
-        nixosModules = {
-          fluxer = import ./nixos-module.nix {
-            inherit pkgs;
-            # These will be provided by the user or built externally
-            fluxerDist = pkgs.writeText "fluxer-dist-placeholder" "Build fluxer-dist externally and reference it here";
-            fluxerServer = pkgs.writeText "fluxer-server-placeholder" "Build fluxer-server externally and reference it here";
-            fluxerd = pkgs.writeText "fluxerd-placeholder" "Build fluxerd externally and reference it here";
-          };
+        nixosModules.fluxer = import ./nixos-module.nix {
+          inherit pkgs;
+          lib = pkgs.lib;
+          # These will be provided by the user or built externally
+          fluxerDist = pkgs.writeText "fluxer-dist-placeholder" "Build fluxer-dist externally and reference it here";
+          fluxerServer = pkgs.writeText "fluxer-server-placeholder" "Build fluxer-server externally and reference it here";
+          fluxerd = pkgs.writeText "fluxerd-placeholder" "Build fluxerd externally and reference it here";
         };
       }
     );

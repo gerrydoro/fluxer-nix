@@ -13,6 +13,18 @@ The [repository](https://github.com/fluxerapp/fluxer) has a dev container with t
 - At least 4 CPU cores, 8 GB of memory and 32 GB of disk for the container.
 - Go 1.27 if you work on `fluxer_native` or `fluxer_rexctl`, or want to run the docs link check. The dev container doesn't include Go.
 
+### Alternative: Nix Flake
+
+If you use Nix, you can use the [Nix flake][nix] instead of the dev container:
+
+```sh
+nix develop github:fluxerapp/fluxer
+# or from a local clone
+nix develop
+```
+
+The flake provides a development shell with all the same tools (Rust, Go, Node.js, Gleam, Erlang, build tools, system libraries) and CI checks.
+
 ## Open the dev container
 
 1. Clone the repository.
@@ -118,3 +130,5 @@ For changes to these docs, `pnpm docs:dev` starts a preview and `pnpm docs:build
 | `.devcontainer` | The dev container |
 
 [Architecture](/operator/how-it-works/) shows how these parts run together on an instance, and [Building from source](/operator/build-from-source/) shows how to build a release tarball or image.
+
+[nix]: /nix/

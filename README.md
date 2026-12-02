@@ -57,6 +57,10 @@ On Linux, add one of our [package repositories][docs-linux] for apt, dnf, pacman
 
 You can run Fluxer on your own server from this repository, as one container, one systemd service or one Kubernetes pod. The [self-hosting guide][docs-selfhost] covers each setup. [rexctl][docs-rexctl] is an optional helper that installs and looks after Fluxer on Docker, Podman or systemd.
 
+### NixOS
+
+If you run NixOS, use the [NixOS module][docs-nix] for declarative configuration with bundled or external services, multiple instances, and systemd integration.
+
 ## Building from source
 
 [Building from source][docs-build] shows how to build the server's release tarball and container image yourself. To package the desktop app for a Linux distribution, follow [fluxer_desktop/PACKAGING.md](fluxer_desktop/PACKAGING.md). The mobile app has its own repository, [fluxerapp/flutter_client](https://github.com/fluxerapp/flutter_client).
@@ -118,5 +122,6 @@ Use of the Fluxer name and logo is covered by the
 [docs-selfhost]: https://docs.fluxer.com/operator/
 [docs-rexctl]: https://docs.fluxer.com/operator/with-rexctl/
 [docs-build]: https://docs.fluxer.com/operator/build-from-source/
+[docs-nix]: https://docs.fluxer.com/nix/
 [docs-contributing]: https://docs.fluxer.com/contributing/
 [docs-conduct]: https://docs.fluxer.com/code-of-conduct/

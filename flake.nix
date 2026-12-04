@@ -30,7 +30,8 @@
             buildInputs = [
               pkgs.ncurses
               pkgs.zlib
-              pkgs.gcc
+              pkgs.bzip2
+              pkgs.xz
             ];
             # Using the pre-built release tarball from GitHub
             # fluxer-release@2026.1202.31817
@@ -45,8 +46,15 @@
               ncursesLibPath = "${pkgs.ncurses}/lib";
               # Get the zlib library path for RPATH
               zlibLibPath = "${pkgs.zlib}/lib";
-              # Get the gcc library path for RPATH (libstdc++.so.6)
-              gccLibPath = "${pkgs.gcc}/lib";
+              # Get the gcc runtime library path for RPATH.
+              # Holds libstdc++.so.6, libgcc_s.so.1 and libatomic.so.1, which the
+              # Erlang VM (beam.smp) and node need. `pkgs.gcc` is only the wrapper,
+              # the actual runtime lives in the `lib` output of the unwrapped cc.
+              gccLibPath = "${pkgs.stdenv.cc.cc.lib}/lib";
+              # bzip2 and xz are only needed by the libraries bundled in the release's
+              # lib/ (they are split-output packages, so read .out rather than the wrapper).
+              bzip2LibPath = "${pkgs.bzip2.out}/lib";
+              xzLibPath = "${pkgs.xz.out}/lib";
               buildScript = pkgs.writeText "patch-gateway.sh" ''
                 #!/bin/sh
                 set -eu
@@ -66,24 +74,52 @@
                 # Need two closing parens: one for $(...), one for cd argument
                 sed -i 's@$(dirname "''${BASH_SOURCE\[0\]}")/..@$('"$coreutils_dirname"' "''${BASH_SOURCE[0]}")/..@g' "$out/gateway/bin/fluxer_gateway"
 
-                # Patch Erlang VM binaries to use NixOS dynamic linker and add ncurses/zlib/gcc to RPATH
-                # Find all executables in the erts directory and patch them
+                # The release is aimed at a generic Linux userspace: it ships dynamically
+                # linked executables carrying /lib64/ld-linux-x86-64.so.2, a bundle of
+                # libraries in lib/, and no ld.so cache exists on NixOS. Two things have to
+                # happen for any of it to start here.
+                #
+                # 1. The libraries the bundled lib/ set needs from outside itself live in
+                #    the Nix store. Every library in lib/ already carries a DT_RUNPATH of
+                #    "$ORIGIN", so putting the missing ones in lib/ as symlinks is enough
+                #    for them to be found without touching 80-odd files.
+                for lib in \
+                  "${zlibLibPath}/libz.so.1" \
+                  "${ncursesLibPath}/libtinfo.so.6" \
+                  "${gccLibPath}/libstdc++.so.6" \
+                  "${gccLibPath}/libgcc_s.so.1" \
+                  "${gccLibPath}/libatomic.so.1" \
+                  "${bzip2LibPath}/libbz2.so.1.0" \
+                  "${xzLibPath}/liblzma.so.5" \
+                ; do
+                  ln -sf "$lib" "$out/lib/$(basename "$lib")"
+                done
+
+                # 2. The executables must use the NixOS dynamic linker and find the
+                #    library directories that $out/lib links out to.
                 dynamic_linker="${dynamicLinker}"
-                ncurses_lib_path="${ncursesLibPath}"
-                zlib_lib_path="${zlibLibPath}"
-                gcc_lib_path="${gccLibPath}"
-                for binary in "$out"/gateway/erts-*/bin/*; do
-                  if [ -f "$binary" ] && [ -x "$binary" ]; then
+                lib_paths="$out/lib:${zlibLibPath}:${ncursesLibPath}:${gccLibPath}:${bzip2LibPath}:${xzLibPath}"
+
+                # DT_RPATH (unlike DT_RUNPATH) is inherited by the objects a binary pulls
+                # in, which the bundled $out/lib libraries need to locate the C++ runtime.
+                patch_elf() {
+                  binary="$1"
+                  if patchelf --print-interpreter "$binary" >/dev/null 2>&1; then
                     echo "Patching $binary..."
                     patchelf --set-interpreter "$dynamic_linker" "$binary"
-                    # Add ncurses, zlib, and gcc library paths to RPATH
-                    current_rpath=$(patchelf --print-rpath "$binary" 2>/dev/null || echo "")
-                    if [ -z "$current_rpath" ]; then
-                      patchelf --set-rpath "$ncurses_lib_path:$zlib_lib_path:$gcc_lib_path" "$binary"
-                    else
-                      patchelf --set-rpath "$current_rpath:$ncurses_lib_path:$zlib_lib_path:$gcc_lib_path" "$binary"
-                    fi
+                    patchelf --force-rpath --set-rpath "$lib_paths" "$binary"
+                  else
+                    echo "Skipping (no PT_INTERP): $binary"
                   fi
+                }
+
+                for binary in "$out"/bin/* "$out"/gateway/erts-*/bin/*; do
+                  # Skip directories and symlinks: bin/meilisearch is a symlink into the
+                  # nixpkgs Meilisearch, which is already patched.
+                  if [ ! -f "$binary" ] || [ -L "$binary" ]; then
+                    continue
+                  fi
+                  patch_elf "$binary"
                 done
 
                 find "$out" -type f -executable -exec chmod +x {} \;

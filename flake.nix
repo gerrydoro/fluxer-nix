@@ -15,7 +15,6 @@
     }:
     let
       pkgs = nixpkgs.legacyPackages.x86_64-linux;
-      coreutils = pkgs.coreutils;
 
       # Create a proper package from the fluxer release tarball with patched meilisearch and gateway
       fluxerDist = pkgs.runCommandLocal "fluxer-dist" {
@@ -34,7 +33,7 @@
         ln -s ${pkgs.meilisearch}/bin/meilisearch $out/bin/meilisearch
         
         # Patch the gateway script to use full path to dirname
-        sed -i 's|$(dirname "${BASH_SOURCE[0]}")|$('${coreutils}'/bin/dirname "${BASH_SOURCE[0]}")|' $out/gateway/bin/fluxer_gateway
+        sed -i 's|$(dirname "${BASH_SOURCE[0]}")|'${pkgs.coreutils}'/bin/dirname "${BASH_SOURCE[0]}")|g' $out/gateway/bin/fluxer_gateway
         
         # Ensure all binaries are executable
         find $out -type f -executable -exec chmod +x {} \;

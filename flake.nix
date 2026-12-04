@@ -16,9 +16,9 @@
     let
       pkgs = nixpkgs.legacyPackages.x86_64-linux;
 
-      # Create a proper package from the fluxer release tarball
+      # Create a proper package from the fluxer release tarball with patched meilisearch
       fluxerDist = pkgs.runCommandLocal "fluxer-dist" {
-        nativeBuildInputs = [ pkgs.zstd pkgs.gnutar ];
+        nativeBuildInputs = [ pkgs.zstd pkgs.gnutar pkgs.patchelf ];
         # Using the pre-built release tarball from GitHub
         # fluxer-release@2026.1202.31817
       } ''
@@ -28,7 +28,10 @@
         # Extract the fluxer release tarball from the flake source
         tar -xf ${self}/fluxer-2026.1202.31817-linux-amd64.tar.zst -C $out
         
-        # The tarball already has a bin/ directory with all binaries
+        # Replace meilisearch with nixpkgs version (patched for NixOS)
+        rm -f $out/bin/meilisearch
+        ln -s ${pkgs.meilisearch}/bin/meilisearch $out/bin/meilisearch
+        
         # Ensure all binaries are executable
         find $out -type f -executable -exec chmod +x {} \;
       '';

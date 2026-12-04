@@ -15,10 +15,11 @@
     }:
     let
       pkgs = nixpkgs.legacyPackages.x86_64-linux;
+      coreutils = pkgs.coreutils;
 
-      # Create a proper package from the fluxer release tarball with patched meilisearch
+      # Create a proper package from the fluxer release tarball with patched meilisearch and gateway
       fluxerDist = pkgs.runCommandLocal "fluxer-dist" {
-        nativeBuildInputs = [ pkgs.zstd pkgs.gnutar pkgs.patchelf ];
+        nativeBuildInputs = [ pkgs.zstd pkgs.gnutar ];
         # Using the pre-built release tarball from GitHub
         # fluxer-release@2026.1202.31817
       } ''
@@ -31,6 +32,9 @@
         # Replace meilisearch with nixpkgs version (patched for NixOS)
         rm -f $out/bin/meilisearch
         ln -s ${pkgs.meilisearch}/bin/meilisearch $out/bin/meilisearch
+        
+        # Patch the gateway script to use full path to dirname
+        sed -i 's|$(dirname "${BASH_SOURCE[0]}")|$('${coreutils}'/bin/dirname "${BASH_SOURCE[0]}")|' $out/gateway/bin/fluxer_gateway
         
         # Ensure all binaries are executable
         find $out -type f -executable -exec chmod +x {} \;

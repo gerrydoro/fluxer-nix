@@ -25,14 +25,17 @@
               pkgs.zstd
               pkgs.gnutar
               pkgs.coreutils
+              pkgs.patchelf
             ];
             # Using the pre-built release tarball from GitHub
             # fluxer-release@2026.1202.31817
           }
           (
             let
-              # Build script that patches the gateway script
+              # Build script that patches the gateway script and Erlang VM binaries
               # Using writeText to avoid string escaping issues
+              # Get the dynamic linker path from glibc
+              dynamicLinker = "${pkgs.glibc}/lib/ld-linux-x86-64.so.2";
               buildScript = pkgs.writeText "patch-gateway.sh" ''
                 #!/bin/sh
                 set -eu
@@ -51,6 +54,16 @@
                 # Replacement must include $(...) to preserve command substitution syntax
                 # Need two closing parens: one for $(...), one for cd argument
                 sed -i 's@$(dirname "''${BASH_SOURCE\[0\]}")/..@$('"$coreutils_dirname"' "''${BASH_SOURCE[0]}")/..@g' "$out/gateway/bin/fluxer_gateway"
+
+                # Patch Erlang VM binaries to use NixOS dynamic linker
+                # Find all executables in the erts directory and patch them
+                dynamic_linker="${dynamicLinker}"
+                for binary in "$out"/gateway/erts-*/bin/*; do
+                  if [ -f "$binary" ] && [ -x "$binary" ]; then
+                    echo "Patching $binary..."
+                    patchelf --set-interpreter "$dynamic_linker" "$binary"
+                  fi
+                done
 
                 find "$out" -type f -executable -exec chmod +x {} \;
               '';

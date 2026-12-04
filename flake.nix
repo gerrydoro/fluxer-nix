@@ -27,6 +27,9 @@
               pkgs.coreutils
               pkgs.patchelf
             ];
+            buildInputs = [
+              pkgs.ncurses
+            ];
             # Using the pre-built release tarball from GitHub
             # fluxer-release@2026.1202.31817
           }
@@ -36,6 +39,8 @@
               # Using writeText to avoid string escaping issues
               # Get the dynamic linker path from glibc
               dynamicLinker = "${pkgs.glibc}/lib/ld-linux-x86-64.so.2";
+              # Get the ncurses library path for RPATH
+              ncursesLibPath = "${pkgs.ncurses}/lib";
               buildScript = pkgs.writeText "patch-gateway.sh" ''
                 #!/bin/sh
                 set -eu
@@ -55,13 +60,21 @@
                 # Need two closing parens: one for $(...), one for cd argument
                 sed -i 's@$(dirname "''${BASH_SOURCE\[0\]}")/..@$('"$coreutils_dirname"' "''${BASH_SOURCE[0]}")/..@g' "$out/gateway/bin/fluxer_gateway"
 
-                # Patch Erlang VM binaries to use NixOS dynamic linker
+                # Patch Erlang VM binaries to use NixOS dynamic linker and add ncurses to RPATH
                 # Find all executables in the erts directory and patch them
                 dynamic_linker="${dynamicLinker}"
+                ncurses_lib_path="${ncursesLibPath}"
                 for binary in "$out"/gateway/erts-*/bin/*; do
                   if [ -f "$binary" ] && [ -x "$binary" ]; then
                     echo "Patching $binary..."
                     patchelf --set-interpreter "$dynamic_linker" "$binary"
+                    # Add ncurses library path to RPATH
+                    current_rpath=$(patchelf --print-rpath "$binary" 2>/dev/null || echo "")
+                    if [ -z "$current_rpath" ]; then
+                      patchelf --set-rpath "$ncurses_lib_path" "$binary"
+                    else
+                      patchelf --set-rpath "$current_rpath:$ncurses_lib_path" "$binary"
+                    fi
                   fi
                 done
 

@@ -30,6 +30,7 @@
             buildInputs = [
               pkgs.ncurses
               pkgs.zlib
+              pkgs.gcc
             ];
             # Using the pre-built release tarball from GitHub
             # fluxer-release@2026.1202.31817
@@ -44,6 +45,8 @@
               ncursesLibPath = "${pkgs.ncurses}/lib";
               # Get the zlib library path for RPATH
               zlibLibPath = "${pkgs.zlib}/lib";
+              # Get the gcc library path for RPATH (libstdc++.so.6)
+              gccLibPath = "${pkgs.gcc}/lib";
               buildScript = pkgs.writeText "patch-gateway.sh" ''
                 #!/bin/sh
                 set -eu
@@ -63,21 +66,22 @@
                 # Need two closing parens: one for $(...), one for cd argument
                 sed -i 's@$(dirname "''${BASH_SOURCE\[0\]}")/..@$('"$coreutils_dirname"' "''${BASH_SOURCE[0]}")/..@g' "$out/gateway/bin/fluxer_gateway"
 
-                # Patch Erlang VM binaries to use NixOS dynamic linker and add ncurses/zlib to RPATH
+                # Patch Erlang VM binaries to use NixOS dynamic linker and add ncurses/zlib/gcc to RPATH
                 # Find all executables in the erts directory and patch them
                 dynamic_linker="${dynamicLinker}"
                 ncurses_lib_path="${ncursesLibPath}"
                 zlib_lib_path="${zlibLibPath}"
+                gcc_lib_path="${gccLibPath}"
                 for binary in "$out"/gateway/erts-*/bin/*; do
                   if [ -f "$binary" ] && [ -x "$binary" ]; then
                     echo "Patching $binary..."
                     patchelf --set-interpreter "$dynamic_linker" "$binary"
-                    # Add ncurses and zlib library paths to RPATH
+                    # Add ncurses, zlib, and gcc library paths to RPATH
                     current_rpath=$(patchelf --print-rpath "$binary" 2>/dev/null || echo "")
                     if [ -z "$current_rpath" ]; then
-                      patchelf --set-rpath "$ncurses_lib_path:$zlib_lib_path" "$binary"
+                      patchelf --set-rpath "$ncurses_lib_path:$zlib_lib_path:$gcc_lib_path" "$binary"
                     else
-                      patchelf --set-rpath "$current_rpath:$ncurses_lib_path:$zlib_lib_path" "$binary"
+                      patchelf --set-rpath "$current_rpath:$ncurses_lib_path:$zlib_lib_path:$gcc_lib_path" "$binary"
                     fi
                   fi
                 done

@@ -8,13 +8,46 @@
   };
 
   outputs =
-    {
-      self,
+    { self,
       nixpkgs,
       flake-utils,
       ...
     }:
     let
+      pkgs = nixpkgs.legacyPackages.x86_64-linux;
+
+      # Create a proper package from the fluxer release tarball
+      fluxerDist = pkgs.runCommandLocal "fluxer-dist" {
+        nativeBuildInputs = [ pkgs.zstd pkgs.gnutar ];
+        # Using the pre-built release tarball from GitHub
+        # fluxer-release@2026.1202.31817
+      } ''
+        # Create output directory
+        mkdir -p $out
+        
+        # Extract the fluxer release tarball from the flake source
+        tar -xf ${self}/fluxer-2026.1202.31817-linux-amd64.tar.zst -C $out
+        
+        # Ensure all binaries are executable
+        find $out -type f -name "fluxer*" -exec chmod +x {} \;
+        find $out -type f -name "valkey*" -exec chmod +x {} \;
+        find $out -type f -name "weed" -exec chmod +x {} \;
+        find $out -type f -name "livekit-server" -exec chmod +x {} \;
+        find $out -type f -name "meilisearch" -exec chmod +x {} \;
+        find $out -type f -name "node" -exec chmod +x {} \;
+        find $out -type f -name "valkey*" -exec chmod +x {} \;
+        find $out -type f -name "weed" -exec chmod +x {} \;
+        
+        # Create bin directory with symlinks for easy access
+        mkdir -p $out/bin
+        ln -s $out/fluxerd $out/bin/fluxerd
+        ln -s $out/fluxer-server $out/bin/fluxer-server
+        ln -s $out/fluxer-media-proxy $out/bin/fluxer-media-proxy
+      '';
+
+      fluxerServer = fluxerDist;
+      fluxerd = fluxerDist;
+
       # Create the NixOS module at top level (not per-system)
       # Using a fixed system (x86_64-linux) for the module since NixOS modules are system-agnostic
       # The module will be instantiated with the correct pkgs by nixosSystem
@@ -23,40 +56,6 @@
         let
           pkgs = nixpkgs.legacyPackages.${system};
           lib = pkgs.lib;
-          # Create a proper placeholder package with bin/ directory
-          fluxerDist = pkgs.runCommandLocal "fluxer-dist-placeholder" { } ''
-                        mkdir -p $out/bin
-                        cat > $out/bin/fluxerd << 'EOF'
-            #!/bin/sh
-            echo "Fluxer dist placeholder - fluxerd not built"
-            exit 1
-            EOF
-                        chmod +x $out/bin/fluxerd
-                        cat > $out/bin/fluxer-server << 'EOF'
-            #!/bin/sh
-            echo "Fluxer dist placeholder - fluxer-server not built"
-            exit 1
-            EOF
-                        chmod +x $out/bin/fluxer-server
-          '';
-          fluxerServer = pkgs.runCommandLocal "fluxer-server-placeholder" { } ''
-                        mkdir -p $out/bin
-                        cat > $out/bin/fluxer-server << 'EOF'
-            #!/bin/sh
-            echo "Fluxer server placeholder - fluxer-server not built"
-            exit 1
-            EOF
-                        chmod +x $out/bin/fluxer-server
-          '';
-          fluxerd = pkgs.runCommandLocal "fluxerd-placeholder" { } ''
-                        mkdir -p $out/bin
-                        cat > $out/bin/fluxerd << 'EOF'
-            #!/bin/sh
-            echo "Fluxerd placeholder - fluxerd not built"
-            exit 1
-            EOF
-                        chmod +x $out/bin/fluxerd
-          '';
         in
         {
           config,
@@ -168,9 +167,6 @@
         }
       );
 
-      # Top-level NixOS module (not per-system)
-      nixosModules.fluxer = makeFluxerModule "x86_64-linux";
-
       # NixOS configurations for testing (top-level, not per-system)
       nixosConfigurations = {
         test = nixpkgs.lib.nixosSystem {
@@ -187,6 +183,9 @@
           ];
         };
       };
+
+      # Top-level NixOS module (not per-system)
+      nixosModules.fluxer = makeFluxerModule "x86_64-linux";
     in
     perSystem // { inherit nixosModules nixosConfigurations; };
 }

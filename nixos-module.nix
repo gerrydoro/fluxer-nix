@@ -209,6 +209,11 @@ let
     }@args:
     let
       cfg = config.services.fluxer;
+      # A PostgreSQL bin directory holding the full set of client tools fluxerd
+      # needs. NixOS symlinks only a few binaries into /usr/lib/postgresql/<major>/bin,
+      # and pg_isready is not one of them, so point fluxerd at a complete package.
+      # attrByPath falls back to 17 if the configured major is not packaged.
+      postgresBinDir = lib.attrByPath [ "postgresql_${cfg.database.version}" ] pkgs.postgresql_17 pkgs;
     in
     {
       FLUXER_ENV = "production";
@@ -226,6 +231,11 @@ let
 
       # Database
       FLUXER_DATABASE_BACKEND = cfg.database.backend;
+      # fluxerd starts and healthchecks the PostgreSQL it manages, and it runs
+      # pg_isready/initdb/pg_ctl out of this directory. NixOS only symlinks a
+      # handful of client binaries into /usr/lib/postgresql/<major>/bin, so a
+      # complete package is needed or the healthcheck dies with "no such file".
+      FLUXER_POSTGRES_BIN_DIR = "${postgresBinDir}";
       FLUXER_POSTGRES_HOST = lib.mkIf (!cfg.database.bundled) cfg.database.host;
       FLUXER_POSTGRES_PORT = lib.mkIf (!cfg.database.bundled) (builtins.toString cfg.database.port);
       FLUXER_POSTGRES_DATABASE = cfg.database.name;

@@ -8,7 +8,8 @@
   };
 
   outputs =
-    { self,
+    {
+      self,
       nixpkgs,
       flake-utils,
       ...
@@ -17,27 +18,42 @@
       pkgs = nixpkgs.legacyPackages.x86_64-linux;
 
       # Create a proper package from the fluxer release tarball with patched meilisearch and gateway
-      fluxerDist = pkgs.runCommandLocal "fluxer-dist" {
-        nativeBuildInputs = [ pkgs.zstd pkgs.gnutar ];
-        # Using the pre-built release tarball from GitHub
-        # fluxer-release@2026.1202.31817
-      } ''
-        # Create output directory
-        mkdir -p $out
-        
-        # Extract the fluxer release tarball from the flake source
-        tar -xf ${self}/fluxer-2026.1202.31817-linux-amd64.tar.zst -C $out
-        
-        # Replace meilisearch with nixpkgs version (patched for NixOS)
-        rm -f $out/bin/meilisearch
-        ln -s ${pkgs.meilisearch}/bin/meilisearch $out/bin/meilisearch
-        
-        # Patch the gateway script to use full path to dirname
-        sed -i 's|\$(dirname "\${BASH_SOURCE[0]}")|'${pkgs.coreutils}'/bin/dirname "\${BASH_SOURCE[0]}")|g' $out/gateway/bin/fluxer_gateway
-        
-        # Ensure all binaries are executable
-        find $out -type f -executable -exec chmod +x {} \;
-      '';
+      fluxerDist =
+        pkgs.runCommandLocal "fluxer-dist"
+          {
+            nativeBuildInputs = [
+              pkgs.zstd
+              pkgs.gnutar
+              pkgs.coreutils
+            ];
+            # Using the pre-built release tarball from GitHub
+            # fluxer-release@2026.1202.31817
+          }
+          (
+            let
+              # Build script that patches the gateway script
+              # Using writeText to avoid string escaping issues
+              buildScript = pkgs.writeText "patch-gateway.sh" ''
+                #!/bin/sh
+                set -eu
+                out="$1"
+                mkdir -p "$out"
+                tar -xf ${self}/fluxer-2026.1202.31817-linux-amd64.tar.zst -C "$out"
+                rm -f "$out/bin/meilisearch"
+                ln -s ${pkgs.meilisearch}/bin/meilisearch "$out/bin/meilisearch"
+
+                # Patch the gateway script to use full path to dirname from coreutils
+                # Match: dirname ''${BASH_SOURCE[0]})/.."
+                # Replace with: coreutils_dirname ''${BASH_SOURCE[0]})/.."
+                coreutils_dirname="${pkgs.coreutils}/bin/dirname"
+                # In sed basic regex: escape [ ] . (but $ only special at end)
+                sed -i 's@dirname "''${BASH_SOURCE\[0\]}")/.."@'"$coreutils_dirname"' "''${BASH_SOURCE[0]})/..@g' "$out/gateway/bin/fluxer_gateway"
+
+                find "$out" -type f -executable -exec chmod +x {} \;
+              '';
+            in
+            "sh " + buildScript + " \"$out\"\n"
+          );
 
       fluxerServer = fluxerDist;
       fluxerd = fluxerDist;

@@ -28,21 +28,9 @@
         # Extract the fluxer release tarball from the flake source
         tar -xf ${self}/fluxer-2026.1202.31817-linux-amd64.tar.zst -C $out
         
+        # The tarball already has a bin/ directory with all binaries
         # Ensure all binaries are executable
-        find $out -type f -name "fluxer*" -exec chmod +x {} \;
-        find $out -type f -name "valkey*" -exec chmod +x {} \;
-        find $out -type f -name "weed" -exec chmod +x {} \;
-        find $out -type f -name "livekit-server" -exec chmod +x {} \;
-        find $out -type f -name "meilisearch" -exec chmod +x {} \;
-        find $out -type f -name "node" -exec chmod +x {} \;
-        find $out -type f -name "valkey*" -exec chmod +x {} \;
-        find $out -type f -name "weed" -exec chmod +x {} \;
-        
-        # Create bin directory with symlinks for easy access
-        mkdir -p $out/bin
-        ln -s $out/fluxerd $out/bin/fluxerd
-        ln -s $out/fluxer-server $out/bin/fluxer-server
-        ln -s $out/fluxer-media-proxy $out/bin/fluxer-media-proxy
+        find $out -type f -executable -exec chmod +x {} \;
       '';
 
       fluxerServer = fluxerDist;

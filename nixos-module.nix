@@ -54,7 +54,59 @@ let
         esac
       done < <(env -0)
 
-      exec "$command" "$@"
+      # fluxerd re-reads the --config file and re-exports what it finds, so a
+      # file with paths in it would undo the work above for the daemon and
+      # everything it spawns. Point the daemon at a copy with the values in.
+      runtime="''${RUNTIME_DIRECTORY:-''${TMPDIR:-/tmp}}"
+      [ -d "$runtime" ] && [ -w "$runtime" ] || runtime=''${TMPDIR:-/tmp}
+      resolved="$(mktemp "$runtime/fluxer.env.XXXXXX")"
+      chmod 600 "$resolved"
+
+      rewrite_config() {
+        in="$1"
+        : > "$resolved"
+        while IFS= read -r line || [ -n "$line" ]; do
+          key="''${line%%=*}"
+          value="''${line#*=}"
+          if [ -n "$key" ] && [ "$key" != "$line" ] && [ -f "$value" ]; then
+            printf '%s=%s\n' "$key" "$(extract_secret "$value")" >> "$resolved"
+          else
+            printf '%s\n' "$line" >> "$resolved"
+          fi
+        done < "$in"
+      }
+
+      args=()
+      while [ "$#" -gt 0 ]; do
+        case "$1" in
+          --config)
+            if [ "$#" -ge 2 ] && [ -f "$2" ]; then
+              rewrite_config "$2"
+              args+=(--config "$resolved")
+              shift 2
+            else
+              args+=("$1")
+              shift 1
+            fi
+            ;;
+          --config=*)
+            file="''${1#--config=}"
+            if [ -f "$file" ]; then
+              rewrite_config "$file"
+              args+=("--config=''${resolved}")
+            else
+              args+=("$1")
+            fi
+            shift
+            ;;
+          *)
+            args+=("$1")
+            shift
+            ;;
+        esac
+      done
+
+      exec "$command" "''${args[@]}"
     '';
   };
 

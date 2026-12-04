@@ -43,7 +43,7 @@ const (
 	containerModes       = "modes.env"
 	containerStampRel    = "VERSION"
 	ContainerStop        = 130 * time.Second
-	ContainerUID         = 65532
+	ContainerUID         = native.ContainerUID
 	restartUnlessStopped = "unless-stopped"
 	restartAlways        = "always"
 	restartNever         = "no"
@@ -168,6 +168,7 @@ func ContainerSpec(inst *instance.Instance, version string, env map[string]strin
 	}
 	if s.Network != "" {
 		s.Address = strings.TrimSpace(inst.State.Settings[settings.NetworkAddress])
+		s.Aliases = settings.Aliases(inst.State.Settings)
 	}
 	if inst.State.BootService == instance.BootServiceOff {
 		s.Restart = restartNever
@@ -194,6 +195,9 @@ func specHash(s engine.SingleSpec) string {
 	}
 	if s.Network != "" {
 		fmt.Fprintf(h, "%s\x00%s\x00%t\x00", s.Network, s.Address, s.KeepDefault)
+		if len(s.Aliases) > 0 {
+			fmt.Fprintf(h, "%q\x00", s.Aliases)
+		}
 	}
 	return hex.EncodeToString(h.Sum(nil))[:16]
 }

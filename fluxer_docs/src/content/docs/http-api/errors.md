@@ -629,6 +629,7 @@ These are the values of `code` inside `errors`.
 | `IDENTIFIER_FIRST_REQUIRES_EMAIL_IDENTITY` | Email-first sign-in only works when people sign in with an email |
 | `IMAGE_DIMENSIONS_OUT_OF_RANGE` | Image width and height must each be between {min} and {max} pixels |
 | `IMAGE_SIZE_EXCEEDS_LIMIT` | Image size exceeds {maxSize} bytes |
+| `IMPLAUSIBLE_DATE_OF_BIRTH` | That date of birth doesn't look right. Check the year |
 | `INSTANCE_ADDRESS_REQUIRED` | This instance uses usernames |
 | `INSTANT_ACCOUNTS_REQUIRE_CAPTCHA` | Turn on the captcha before allowing instant accounts |
 | `INTEGER_OUT_OF_INT64_RANGE` | Integer value is out of the valid int64 range |
@@ -755,6 +756,7 @@ These are the values of `code` inside `errors`.
 | `UNCLAIMED_ACCOUNTS_CAN_ONLY_SET_EMAIL_VIA_TOKEN` | Claim your account before changing your profile |
 | `UNRESOLVED_ATTACHMENT_URL` | Unresolved `attachment://` URL detected |
 | `UPLOADED_ATTACHMENT_NOT_FOUND` | Uploaded attachment {filename} wasn't found |
+| `UPLOADED_PARTS_MISSING` | Some parts of this upload are missing. Upload them again, then finish the upload |
 | `URL_HOSTNAME_NOT_RESOLVABLE` | Fluxer couldn't look up the hostname in this URL |
 | `URL_LENGTH_INVALID` | URL must be between {min} and {max} characters |
 | `URL_MUST_USE_HTTPS` | URL must start with https:// |

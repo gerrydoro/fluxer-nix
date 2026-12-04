@@ -16,7 +16,7 @@ import {assertGuildHasStageChannels, getCachedStageChannelsConfig} from '@app/ap
 import type {StageInstanceRepository} from '@app/api/stage/StageInstanceRepository';
 import type {StageMessageService} from '@app/api/stage/StageMessageService';
 import type {StageRelayClient} from '@app/api/stage/StageRelayClient';
-import {scheduleStageRelaySpeakerSync} from '@app/api/stage/StageRelaySync';
+import {scheduleStageRelaySync} from '@app/api/stage/StageRelaySync';
 import type {StageRoomAssigner} from '@app/api/stage/StageRoomAssigner';
 import type {UserRepository} from '@app/api/user/repositories/UserRepository';
 import {AuditLogActionType} from '@fluxer/constants/src/AuditLogActionType';
@@ -406,7 +406,6 @@ export class StageService {
 		const {channel, permissions} = await this.loadStageChannel(createChannelID(data.channel_id), userId, guildId);
 		const canMute = hasPermission(permissions, Permissions.MUTE_MEMBERS);
 		const canRequest = hasPermission(permissions, Permissions.REQUEST_TO_SPEAK);
-		if (data.suppress === false && !canMute) throw new MissingPermissionsError();
 		let requestTimestamp: string | null | undefined;
 		if (data.request_to_speak_timestamp !== undefined) {
 			if (data.request_to_speak_timestamp === null) {
@@ -431,7 +430,7 @@ export class StageService {
 			actorIsModerator: isStageModerator(permissions),
 			targetIsBot: user.isBot,
 		});
-		await this.afterTransition(channel, guildId, userId, result.transition, result.firstRequest);
+		await this.afterTransition(channel, guildId, userId, result.transition);
 	}
 
 	async updateUserVoiceState({
@@ -460,11 +459,11 @@ export class StageService {
 			actorIsModerator: isStageModerator(permissions),
 			targetIsBot: target.isBot,
 		});
-		await this.afterTransition(channel, guildId, targetId, result.transition, result.firstRequest);
+		await this.afterTransition(channel, guildId, targetId, result.transition);
 	}
 
-	scheduleRelaySpeakerSync(guildId: GuildID, channelId: ChannelID): void {
-		scheduleStageRelaySpeakerSync({
+	scheduleRelaySync(guildId: GuildID, channelId: ChannelID): void {
+		scheduleStageRelaySync({
 			guildId,
 			channelId,
 			gatewayService: this.deps.gatewayService,
@@ -478,19 +477,15 @@ export class StageService {
 		guildId: GuildID,
 		targetId: UserID,
 		transition: StageVoiceTransition,
-		firstRequest: boolean,
 	): Promise<void> {
 		switch (transition) {
 			case StageVoiceTransitions.ACCEPT:
 			case StageVoiceTransitions.PROMOTE:
+				this.scheduleRelaySync(guildId, channel.id);
 				await this.deps.messages.postSpeaker(channel, targetId);
-				this.scheduleRelaySpeakerSync(guildId, channel.id);
 				return;
 			case StageVoiceTransitions.DEMOTE:
-				this.scheduleRelaySpeakerSync(guildId, channel.id);
-				return;
-			case StageVoiceTransitions.RAISE:
-				if (firstRequest) await this.deps.messages.postRaiseHand(channel, targetId);
+				this.scheduleRelaySync(guildId, channel.id);
 				return;
 			default:
 				return;

@@ -1128,6 +1128,43 @@ in
         };
       };
 
+      # Bundled PostgreSQL service
+      services.postgresql = lib.mkIf cfg.database.bundled {
+        enable = true;
+        package = pkgs.postgresql_17;
+        port = cfg.database.port;
+        authentication = pkgs.lib.mkOverride 10 ''
+          # Local connections use password authentication
+          local   all             all                                     md5
+          # Allow localhost TCP connections with password
+          host    all             all             127.0.0.1/32           md5
+          host    all             all             ::1/128                md5
+        '';
+        initialScript = lib.mkForce (
+          pkgs.writeText "fluxer-postgres-init.sql" (
+            if cfg.database.password != null then
+              ''
+                CREATE DATABASE ${cfg.database.name};
+                CREATE USER ${cfg.database.user} WITH ENCRYPTED PASSWORD '${cfg.database.password}';
+                GRANT ALL PRIVILEGES ON DATABASE ${cfg.database.name} TO ${cfg.database.user};
+              ''
+            else
+              ''
+                CREATE DATABASE ${cfg.database.name};
+                CREATE USER ${cfg.database.user};
+                GRANT ALL PRIVILEGES ON DATABASE ${cfg.database.name} TO ${cfg.database.user};
+              ''
+          )
+        );
+        settings = {
+          listen_addresses = lib.mkForce "localhost";
+          port = cfg.database.port;
+        };
+      };
+
+      # Set PostgreSQL data directory for fluxerd
+      environment.variables.FLUXER_POSTGRES_DATA_DIR = lib.mkIf cfg.database.bundled "/var/lib/postgresql/17";
+
       # Log rotation
       services.logrotate = {
         enable = true;

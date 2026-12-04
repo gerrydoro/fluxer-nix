@@ -10,6 +10,54 @@
 }:
 
 let
+  # Fluxer expects secret *values* in the environment, while SOPS (and the plain
+  # age files this setup is built from) exposes them as files. The env file the
+  # module writes therefore holds paths, and every launcher below runs the
+  # daemon through this wrapper, which swaps each FLUXER_* variable that names a
+  # file for the value that file holds.
+  #
+  # Some of those files are still YAML-wrapped - "data: |" followed by an
+  # indented value - so both forms are unwrapped here.
+  resolveSecrets = pkgs.writeShellApplication {
+    name = "fluxer-resolve-secrets";
+    runtimeInputs = [
+      pkgs.coreutils
+      pkgs.gnugrep
+      pkgs.gawk
+    ];
+    text = ''
+      extract_secret() {
+        file="$1"
+        if grep -q '^data:' "$file"; then
+          awk '
+            /^data:/ { block = ($0 ~ /^data:[[:space:]]*\|/); sub(/^data:[[:space:]]*\|?[[:space:]]*/, ""); if (NF > 0) print; next }
+            block { sub(/^[[:space:]]+/, ""); if (NF > 0) print }
+          ' "$file"
+        else
+          tr -d '\n' < "$file"
+        fi
+      }
+
+      command="$1"
+      shift
+
+      # env -0 keeps values containing newlines intact.
+      while IFS= read -r -d ''' entry; do
+        name="''${entry%%=*}"
+        value="''${entry#*=}"
+        case "$name" in
+          FLUXER_*)
+            if [ -f "$value" ]; then
+              export "$name=$(extract_secret "$value")"
+            fi
+            ;;
+        esac
+      done < <(env -0)
+
+      exec "$command" "$@"
+    '';
+  };
+
   # Generate systemd unit for fluxerd
   fluxerdUnit =
     {
@@ -29,7 +77,7 @@ let
           NotifyAccess = "main";
           User = config.services.fluxer.user;
           Group = config.services.fluxer.group;
-          ExecStart = "${config.services.fluxer.package}/bin/fluxerd run --config ${config.services.fluxer.configFile}";
+          ExecStart = "${resolveSecrets}/bin/fluxer-resolve-secrets ${config.services.fluxer.package}/bin/fluxerd run --config ${config.services.fluxer.configFile}";
           ExecReload = "/bin/kill -HUP $MAINPID";
           Restart = "on-failure";
           RestartSec = 5;
@@ -71,7 +119,7 @@ let
           NotifyAccess = "main";
           User = config.services.fluxer.user;
           Group = config.services.fluxer.group;
-          ExecStart = "${config.services.fluxer.package}/bin/fluxer-server";
+          ExecStart = "${resolveSecrets}/bin/fluxer-resolve-secrets ${config.services.fluxer.package}/bin/fluxer-server";
           ExecReload = "/bin/kill -HUP $MAINPID";
           Restart = "on-failure";
           RestartSec = 5;
@@ -1047,7 +1095,7 @@ in
                       NotifyAccess = "main";
                       User = cfg.user;
                       Group = cfg.group;
-                      ExecStart = "${cfg.package}/bin/fluxerd run --config ${instance.configFile}";
+                      ExecStart = "${resolveSecrets}/bin/fluxer-resolve-secrets ${cfg.package}/bin/fluxerd run --config ${instance.configFile}";
                       Restart = "on-failure";
                       RestartSec = 5;
                       TimeoutStartSec = "15min";
@@ -1080,7 +1128,7 @@ in
                     Type = "oneshot";
                     User = cfg.user;
                     Group = cfg.group;
-                    ExecStart = "${cfg.package}/bin/fluxerd backup --dir ${cfg.dataDir}/backups";
+                    ExecStart = "${resolveSecrets}/bin/fluxer-resolve-secrets ${cfg.package}/bin/fluxerd backup --dir ${cfg.dataDir}/backups";
                   };
                 };
               }

@@ -28,6 +28,10 @@ let
     text = ''
       extract_secret() {
         file="$1"
+        if [ ! -r "$file" ]; then
+          echo "fluxer-resolve-secrets: cannot read secret file '$file'" >&2
+          return 1
+        fi
         if grep -q '^data:' "$file"; then
           awk '
             /^data:/ { block = ($0 ~ /^data:[[:space:]]*\|/); sub(/^data:[[:space:]]*\|?[[:space:]]*/, ""); if (NF > 0) print; next }
@@ -48,7 +52,8 @@ let
         case "$name" in
           FLUXER_*)
             if [ -f "$value" ]; then
-              export "$name=$(extract_secret "$value")"
+              resolved_value="$(extract_secret "$value")" || exit 1
+              export "$name=$resolved_value"
             fi
             ;;
         esac
@@ -69,7 +74,8 @@ let
           key="''${line%%=*}"
           value="''${line#*=}"
           if [ -n "$key" ] && [ "$key" != "$line" ] && [ -f "$value" ]; then
-            printf '%s=%s\n' "$key" "$(extract_secret "$value")" >> "$resolved"
+            resolved_value="$(extract_secret "$value")" || exit 1
+            printf '%s=%s\n' "$key" "$resolved_value" >> "$resolved"
           else
             printf '%s\n' "$line" >> "$resolved"
           fi

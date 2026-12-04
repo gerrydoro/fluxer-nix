@@ -43,11 +43,14 @@
                 ln -s ${pkgs.meilisearch}/bin/meilisearch "$out/bin/meilisearch"
 
                 # Patch the gateway script to use full path to dirname from coreutils
-                # Match: dirname ''${BASH_SOURCE[0]})/.."
-                # Replace with: coreutils_dirname ''${BASH_SOURCE[0]})/.."
+                # Match: $(dirname ''${BASH_SOURCE[0]})/.."
+                # Replace with: $(coreutils_dirname ''${BASH_SOURCE[0]})/.."
                 coreutils_dirname="${pkgs.coreutils}/bin/dirname"
                 # In sed basic regex: escape [ ] . (but $ only special at end)
-                sed -i 's@dirname "''${BASH_SOURCE\[0\]}")/.."@'"$coreutils_dirname"' "''${BASH_SOURCE[0]})/..@g' "$out/gateway/bin/fluxer_gateway"
+                # Match the full $(dirname ...) including $() to preserve command substitution
+                # Replacement must include $(...) to preserve command substitution syntax
+                # Need two closing parens: one for $(...), one for cd argument
+                sed -i 's@$(dirname "''${BASH_SOURCE\[0\]}")/..@$('"$coreutils_dirname"' "''${BASH_SOURCE[0]}")/..@g' "$out/gateway/bin/fluxer_gateway"
 
                 find "$out" -type f -executable -exec chmod +x {} \;
               '';

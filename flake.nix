@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-or-later
+# SPDX-Lice"nse-Identifier: AGPL-3.0-or-later
 {
   description = "Fluxer Nix flake - self-hosted Fluxer server";
 

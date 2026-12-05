@@ -1111,7 +1111,7 @@ in
         if isFullMode then
           fluxerdEnvVars { inherit config pkgs lib; }
         else
-          fluxerServerEnvVars { inherit config pkgs lib; };
+          fluxerServerEnvVars { inherit config pkgs lib; } // cfg.extraEnvironment;
 
       # Filter out null values and force evaluation of lib.mkIf thunks
       filteredEnvVars = lib.filterAttrs (n: v: v != null) (

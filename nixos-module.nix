@@ -1111,13 +1111,18 @@ in
         if isFullMode then
           fluxerdEnvVars { inherit config pkgs lib; }
         else
-          fluxerServerEnvVars { inherit config pkgs lib; } // cfg.extraEnvironment;
+          fluxerServerEnvVars { inherit config pkgs lib; };
+
+      # extraEnvironment has to be merged in here rather than applied per branch:
+      # the daemon re-reads --config and re-exports what it finds, so a value
+      # that only exists as a systemd Environment= entry is clobbered at startup.
+      allEnvVars = envVars // cfg.extraEnvironment;
 
       # Filter out null values and force evaluation of lib.mkIf thunks
       filteredEnvVars = lib.filterAttrs (n: v: v != null) (
         lib.mapAttrs (
           n: v: if lib.isAttrs v && v._type == "if" then (if v.condition then v.content else null) else v
-        ) envVars
+        ) allEnvVars
       );
     in
     {

@@ -17,6 +17,14 @@
     let
       pkgs = nixpkgs.legacyPackages.x86_64-linux;
 
+      # The upstream release asset, fetched rather than vendored so the repository
+      # carries no 648 MB binary. The hash is the one published in that release's
+      # checksums.txt (fluxer-release@2026.1202.31817).
+      fluxerTarball = pkgs.fetchurl {
+        url = "https://github.com/fluxerapp/fluxer/releases/download/fluxer-release@2026.1202.31817/fluxer-2026.1202.31817-linux-amd64.tar.zst";
+        hash = "sha256-VYSwCuJctTfBdEnTPrNFrKUz6pvVcSRacJ8cAUZIkMw";
+      };
+
       # Create a proper package from the fluxer release tarball with patched meilisearch and gateway
       fluxerDist =
         pkgs.runCommandLocal "fluxer-dist"
@@ -33,8 +41,8 @@
               pkgs.bzip2
               pkgs.xz
             ];
-            # Using the pre-built release tarball from GitHub
-            # fluxer-release@2026.1202.31817
+            # The pre-built release tarball comes from GitHub, see fluxerTarball
+            # above (fluxer-release@2026.1202.31817).
           }
           (
             let
@@ -60,7 +68,7 @@
                 set -eu
                 out="$1"
                 mkdir -p "$out"
-                tar -xf ${self}/fluxer-2026.1202.31817-linux-amd64.tar.zst -C "$out"
+                tar -xf ${fluxerTarball} -C "$out"
                 rm -f "$out/bin/meilisearch"
                 ln -s ${pkgs.meilisearch}/bin/meilisearch "$out/bin/meilisearch"
 
